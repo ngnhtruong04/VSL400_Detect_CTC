@@ -118,6 +118,7 @@ class IsolatedRecognitionSession:
         self.frames_buffer.clear()
         self.motion_buffer.clear()
         self.in_space_buffer.clear()
+        self.extractor.reset_state()
         self.preprocessor.reset_state()
         self.recording_start_time = None
         self.last_motion_time = None

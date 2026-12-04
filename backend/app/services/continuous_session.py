@@ -391,6 +391,7 @@ class ContinuousRecognitionSession:
         if self._translate_task and not self._translate_task.done():
             self._translate_task.cancel()
         self._translate_task = None
+        self.extractor.reset_state()
         self.preprocessor.reset_state()
         self.recent_window.clear()
         self.recent_motion_window.clear()

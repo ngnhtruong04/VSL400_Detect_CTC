@@ -447,6 +447,15 @@ class LandmarkExtractor:
 
         return left_hand_lms, right_hand_lms, pose_lms, annotated_frame
 
+    def reset_state(self):
+        """Resets adaptive ROI lock, smoothing window, miss streak, and cached pose between sessions."""
+        self._frame_idx = 0
+        self._cached_pose_lms = None
+        self._cached_pose_proto = None
+        self._smooth_roi = None
+        self._hand_miss_streak = 0
+        self._roi_locked = False
+
     def close(self):
         if self.hands:
             self.hands.close()

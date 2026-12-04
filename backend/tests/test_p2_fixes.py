@@ -163,3 +163,29 @@ def test_fix10_short_cooldown_recovers_rapid_repeat_without_false_bounce():
         t += 0.04
         st, _ = fsm.update(0.0, True, 1.0, [], now=t)
     assert st == FSMState.IDLE
+
+
+def test_session_reset_clears_adaptive_roi_state():
+    """session.reset() in both Mode A and Mode B must clear LandmarkExtractor adaptive ROI lock & cache."""
+    from backend.app.services.isolated_session import IsolatedRecognitionSession
+
+    cont = ContinuousRecognitionSession()
+    iso = IsolatedRecognitionSession()
+    try:
+        for sess in (cont, iso):
+            sess.extractor._roi_locked = True
+            sess.extractor._smooth_roi = (320.0, 240.0, 200.0)
+            sess.extractor._hand_miss_streak = 5
+            sess.extractor._cached_pose_lms = [{"x": 0.5, "y": 0.5, "z": 0.0}]
+            sess.extractor._frame_idx = 42
+
+            sess.reset()
+
+            assert sess.extractor._roi_locked is False
+            assert sess.extractor._smooth_roi is None
+            assert sess.extractor._hand_miss_streak == 0
+            assert sess.extractor._cached_pose_lms is None
+            assert sess.extractor._frame_idx == 0
+    finally:
+        cont.close()
+        iso.close()
