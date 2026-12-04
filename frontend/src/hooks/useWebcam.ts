@@ -33,13 +33,15 @@ export function useWebcam() {
 
       const targetDeviceId = overrideDeviceId !== undefined ? overrideDeviceId : selectedDeviceId;
 
-      // 640x480 @ 30fps keeps laptop webcams locked at true 30 FPS (720p often drops to 15 FPS in indoor light)
+      // Request Full HD 1920x1080 (16:9) for crisp preview; browser falls back gracefully if camera maxes at 720p.
+      // App.tsx downscales WebSocket inference frames to 640x360 (exact 16:9) to keep MediaPipe fast on CPU.
       const constraints: MediaStreamConstraints = {
         video: {
           deviceId: targetDeviceId ? { exact: targetDeviceId } : undefined,
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          frameRate: { ideal: 30, min: 24 },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          aspectRatio: { ideal: 16 / 9 },
+          frameRate: { ideal: 30, min: 20 },
         },
         audio: false,
       };

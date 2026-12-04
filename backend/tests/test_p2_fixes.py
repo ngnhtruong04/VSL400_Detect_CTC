@@ -80,8 +80,8 @@ def test_fix07_closed_loop_missed_active_wrist_detection():
 
 def test_fix08_runtime_config_synchronization():
     """FIX-08: Runtime settings and ContinuousRecognitionSession must stay synchronized with runtime.yaml."""
-    assert settings.CAMERA_WIDTH == 640
-    assert settings.CAMERA_HEIGHT == 480
+    assert settings.CAMERA_WIDTH == 1920
+    assert settings.CAMERA_HEIGHT == 1080
     assert settings.TARGET_FPS == 30
     assert abs(settings.CAMERA_JPEG_QUALITY - 0.80) < 1e-6
     assert settings.BUFFER_MAX_UTTERANCE_FRAMES == 450

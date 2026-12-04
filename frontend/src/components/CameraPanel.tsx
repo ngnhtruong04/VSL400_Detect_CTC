@@ -221,8 +221,8 @@ export const CameraPanel: React.FC<CameraPanelProps> = ({
     const renderFrame = () => {
       const video = videoRef.current;
       if (video && video.videoWidth > 0 && video.videoHeight > 0) {
-        // Keep exact video aspect ratio (for object-cover alignment) while capping at 640px for fast rasterization
-        const targetW = Math.min(640, video.videoWidth);
+        // Keep exact 16:9 video aspect ratio (for aligned skeleton overlay) at crisp 960x540 resolution
+        const targetW = Math.min(960, video.videoWidth);
         const targetH = Math.round((targetW * video.videoHeight) / video.videoWidth);
         if (canvas.width !== targetW || canvas.height !== targetH) {
           canvas.width = targetW;
@@ -353,8 +353,8 @@ export const CameraPanel: React.FC<CameraPanelProps> = ({
         </div>
       </div>
 
-      {/* Video Viewport Container */}
-      <div className="relative flex-1 min-h-[360px] sm:min-h-[420px] bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center border border-slate-800 shadow-inner">
+      {/* Video Viewport Container (16:9 Full HD aspect ratio, no side cropping) */}
+      <div className="relative w-full aspect-video bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center border border-slate-800 shadow-inner">
         {error ? (
           <div className="text-center p-6 max-w-sm">
             <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-3">
@@ -400,8 +400,8 @@ export const CameraPanel: React.FC<CameraPanelProps> = ({
         {/* Realtime Landmark Skeleton Canvas Overlay */}
         <canvas
           ref={canvasRef}
-          width={640}
-          height={480}
+          width={960}
+          height={540}
           className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${
             mirrorPreview ? '-scale-x-100' : ''
           } ${!isStreaming ? 'hidden' : ''}`}

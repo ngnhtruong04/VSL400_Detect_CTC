@@ -112,8 +112,8 @@ class Settings:
 
         # Camera & Display
         cam_cfg = self.raw_config.get("camera", {})
-        self.CAMERA_WIDTH = int(cam_cfg.get("width", 640))
-        self.CAMERA_HEIGHT = int(cam_cfg.get("height", 480))
+        self.CAMERA_WIDTH = int(cam_cfg.get("width", 1920))
+        self.CAMERA_HEIGHT = int(cam_cfg.get("height", 1080))
         self.TARGET_FPS = int(cam_cfg.get("target_fps", 30))
         self.CAMERA_JPEG_QUALITY = float(cam_cfg.get("jpeg_quality", 0.80))
         self.MIRROR_PREVIEW = bool(cam_cfg.get("mirror_preview", True))
