@@ -138,6 +138,28 @@ Vietnamese Natural Sentence
 - Node.js: Phiên bản 18+ (Node v24 đã cài trên hệ thống).
 - Webcam hoặc camera tích hợp.
 
+### Cài đặt môi trường (nếu chưa có sẵn `.venv`):
+Mở Command Prompt (`cmd`) tại thư mục gốc dự án (`VSL_System`) và chạy lần lượt:
+
+1. **Tạo và kích hoạt môi trường ảo với Python 3.11**:
+   ```cmd
+   py -3.11 -m venv .venv
+   .venv\Scripts\activate.bat
+   ```
+
+2. **Cài đặt thư viện Backend (từ `backend\requirements.txt`)**:
+   ```cmd
+   python -m pip install --upgrade pip
+   pip install -r backend\requirements.txt
+   ```
+
+3. **Cài đặt thư viện Frontend**:
+   ```cmd
+   cd frontend
+   npm install
+   cd ..
+   ```
+
 ### Khởi động 1-Click trên Windows:
 Chạy file script sau từ thư mục dự án:
 ```cmd
