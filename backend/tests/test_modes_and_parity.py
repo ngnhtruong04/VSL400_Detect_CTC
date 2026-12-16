@@ -329,6 +329,20 @@ def test_continuous_multi_segment_translates_full_accumulated_gloss_sequence():
             assert msg4.continuous.final_tokens == ["Chú", "Giúp đỡ", "Bố"]
             assert msg4.continuous.final_sentence == "Chú giúp đỡ bố."
 
+            # Verify green-checkmark stability contract:
+            # 1) Single decode must NOT immediately turn green (stable_tokens stays empty)
+            session.reset()
+            session._update_stable_prefix(["Bố"])
+            assert session.stable_tokens == []
+            # 2) Two consecutive agreeing decodes confirm green checkmark
+            session._update_stable_prefix(["Bố"])
+            assert session.stable_tokens == ["Bố"]
+            # 3) If commit re-decode drifts to a different word or blank, confirmed stable_tokens wins
+            assert session._resolve_committed_tokens(["Đi"], ["Bố"], ["Bố"]) == ["Bố"]
+            assert session._resolve_committed_tokens([], ["Bố"], ["Bố"]) == ["Bố"]
+            # 4) If commit re-decode preserves the confirmed prefix and adds a newly completed word, keep both
+            assert session._resolve_committed_tokens(["Bố", "Giúp đỡ"], ["Bố"], ["Bố"]) == ["Bố", "Giúp đỡ"]
+
         asyncio.run(run_flow())
     finally:
         session.close()

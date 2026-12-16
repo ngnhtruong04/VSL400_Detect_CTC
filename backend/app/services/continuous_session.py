@@ -303,21 +303,28 @@ class ContinuousRecognitionSession:
             self._translate_task.cancel()
         self._translate_task = None
 
+        prev_stable = list(self.stable_tokens)
+        prev_live = list(self.live_tokens)
         seq_np = self._get_trimmed_utterance_array()
         if seq_np is not None:
             (
                 (gloss_sequence, collapsed_tokens, raw_tokens, blank_ratio),
                 forward_ms,
                 decode_ms,
-            ) = await loop.run_in_executor(_inference_executor, self._infer_and_decode_sync, seq_np, True)
+            ) = await loop.run_in_executor(
+                _inference_executor,
+                self._infer_and_decode_sync,
+                seq_np,
+                len(prev_stable) == 0,
+            )
             self.last_forward_ms = forward_ms
             self.last_decode_ms = decode_ms
             self.last_raw_tokens = list(raw_tokens)
             self.last_collapsed_tokens = list(collapsed_tokens)
             self.last_blank_ratio = blank_ratio
-            new_tokens = list(gloss_sequence) if len(gloss_sequence) > 0 else list(self.live_tokens)
+            new_tokens = self._resolve_committed_tokens(gloss_sequence, prev_stable, prev_live)
         else:
-            new_tokens = list(self.live_tokens)
+            new_tokens = prev_stable if prev_stable else prev_live
 
         if new_tokens:
             self.session_final_tokens.extend(new_tokens)
@@ -418,24 +425,43 @@ class ContinuousRecognitionSession:
         self.last_forward_ms = 0.0
         self.last_decode_ms = 0.0
 
+    @staticmethod
+    def _resolve_committed_tokens(
+        gloss_sequence: List[str],
+        prev_stable: List[str],
+        prev_live: List[str],
+    ) -> List[str]:
+        """Preserves tokens already confirmed with a green checkmark (stable_tokens) so final
+        commit re-decoding on hand-lowering/pause frames never flips them to a different gloss."""
+        if prev_stable:
+            if (
+                len(gloss_sequence) >= len(prev_stable)
+                and gloss_sequence[: len(prev_stable)] == prev_stable
+            ):
+                return list(gloss_sequence)
+            return list(prev_stable)
+        if len(gloss_sequence) > 0:
+            return list(gloss_sequence)
+        return list(prev_live)
+
     def _update_stable_prefix(self, current_live: List[str]):
-        """Tracks tokens that remain consistent across multiple decoding updates."""
+        """Tracks tokens that remain consistent across at least 2 consecutive decoding updates."""
         self.token_history_window.append(list(current_live))
         if len(self.token_history_window) > 3:
             self.token_history_window.pop(0)
 
         if len(self.token_history_window) >= 2:
+            prev_upd = self.token_history_window[-2]
+            curr_upd = self.token_history_window[-1]
             common_prefix = []
-            min_len = min(len(hist) for hist in self.token_history_window)
-            for i in range(min_len):
-                tokens_at_i = [hist[i] for hist in self.token_history_window]
-                if all(t == tokens_at_i[0] for t in tokens_at_i):
-                    common_prefix.append(tokens_at_i[0])
+            for a, b in zip(prev_upd, curr_upd):
+                if a == b:
+                    common_prefix.append(a)
                 else:
                     break
             self.stable_tokens = common_prefix
         else:
-            self.stable_tokens = list(current_live)
+            self.stable_tokens = []
 
     def _infer_and_decode_sync(self, seq_np: np.ndarray, allow_single_fallback: bool = False):
         prepared_np = self._prepare_inference_sequence(seq_np)
@@ -616,9 +642,14 @@ class ContinuousRecognitionSession:
                 self._live_infer_count = 0
 
         # 5. Full Active Utterance Inference (Non-Blocking Background Task, trimmed of trailing silence)
+        # During POSSIBLE_END (hands already paused/lowering), avoid overwriting live/stable tokens
+        # once at least one live decode has already completed.
         should_run_inference = (
             not is_final_commit
-            and current_state in [FSMState.SIGNING, FSMState.POSSIBLE_END]
+            and (
+                current_state == FSMState.SIGNING
+                or (current_state == FSMState.POSSIBLE_END and self._live_infer_count == 0)
+            )
             and len(self.utterance_buffer) >= self.min_utterance_frames
             and (self._live_infer_count == 0 or (self.frame_count % self.inference_stride == 0))
             and (self._live_infer_task is None or self._live_infer_task.done())
@@ -635,6 +666,7 @@ class ContinuousRecognitionSession:
         # 6. Final Utterance Commitment (instant rule-based sentence + non-blocking async Gemini refinement)
         if is_final_commit:
             # Invalidate & cancel any in-flight live inference so it never overwrites post-commit state
+            prev_stable = list(self.stable_tokens)
             prev_live = list(self.live_tokens)
             self._epoch += 1
             if self._live_infer_task and not self._live_infer_task.done():
@@ -654,15 +686,20 @@ class ContinuousRecognitionSession:
                     (gloss_sequence, collapsed_tokens, raw_tokens, blank_ratio),
                     forward_ms,
                     decode_ms,
-                ) = await loop.run_in_executor(_inference_executor, self._infer_and_decode_sync, seq_np, True)
+                ) = await loop.run_in_executor(
+                    _inference_executor,
+                    self._infer_and_decode_sync,
+                    seq_np,
+                    len(prev_stable) == 0,
+                )
                 self.last_forward_ms = forward_ms
                 self.last_decode_ms = decode_ms
                 self.last_raw_tokens = list(raw_tokens)
                 self.last_collapsed_tokens = list(collapsed_tokens)
                 self.last_blank_ratio = blank_ratio
-                new_tokens = list(gloss_sequence) if len(gloss_sequence) > 0 else prev_live
+                new_tokens = self._resolve_committed_tokens(gloss_sequence, prev_stable, prev_live)
             else:
-                new_tokens = prev_live
+                new_tokens = prev_stable if prev_stable else prev_live
 
             self.live_tokens = []
             self.stable_tokens = []

@@ -341,7 +341,14 @@ class IsolatedRecognitionSession:
         gloss_sequence, collapsed_tokens, raw_tokens, blank_ratio = self.decoder.decode_greedy(logits)
 
         # 2. Batched single-token CTC scoring for all 400 hypotheses (Top-5)
-        top5_raw = self.decoder.decode_single_gloss_topk(logits, k=5)
+        # Keep raw 401-class posterior when greedy CTC matched a gloss; use conditional
+        # 400-class posterior (temperature-scaled, <= 90%) when greedy CTC emitted all blanks.
+        is_all_blank_fallback = len(collapsed_tokens) == 0
+        top5_raw = self.decoder.decode_single_gloss_topk(
+            logits,
+            k=5,
+            conditional_fallback=is_all_blank_fallback,
+        )
         self.last_decode_ms = (time.perf_counter() - t0) * 1000.0
 
         top5_candidates = [

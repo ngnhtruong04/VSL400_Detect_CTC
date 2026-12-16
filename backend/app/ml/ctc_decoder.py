@@ -93,10 +93,26 @@ class CTCDecoder:
         self,
         logits: torch.Tensor,
         k: int = 5,
+        conditional_fallback: bool = False,
+        temperature: float = 1.0,
+        fallback_max_mass: float = 0.90,
     ) -> List[Dict[str, Any]]:
         """Computes single-token CTC diagnostic scores for all 400 hypotheses.
         Returns Top-K candidate glosses with rank, label_id, score, and relative diagnostic confidence.
         Note: Confidence is diagnostic/relative conditional confidence, not calibrated absolute probability.
+
+        Args:
+            logits: Tensor of shape (T, C) or (1, T, C).
+            k: Number of top non-blank candidates to return.
+            conditional_fallback: When False (default, used when greedy CTC matched a gloss),
+                computes the 401-hypothesis Bayesian posterior including the all-blank path.
+                When True (used in Mode A when greedy CTC emitted all blanks), computes the
+                temperature-scaled 400-class conditional posterior P(c | X, |y|=1) attenuated
+                by `fallback_max_mass` (<= 0.90) to reflect residual blank uncertainty without
+                collapsing borderline predictions to 0.x%.
+            temperature: Softmax temperature (> 0) for conditional fallback smoothing.
+            fallback_max_mass: Upper probability mass bound (0 < mass <= 1) reserved for
+                non-blank classes under conditional fallback.
         """
         if logits.dim() == 2:
             logits = logits.unsqueeze(0)  # (1, T, C)
@@ -127,18 +143,26 @@ class CTCDecoder:
         )
         log_p = -ctc_loss
 
-        # Exact log-probability of the all-blank (no-sign) alignment path: sum_t log P(blank | t)
-        log_p_blank = log_probs[:, 0, self.blank_id].sum().unsqueeze(0)
+        if conditional_fallback:
+            # Conditional single-gloss posterior across the 400 VSL classes:
+            # P(c | X, |y|=1) with temperature scaling & blank-uncertainty attenuation (<= 90%).
+            safe_temp = max(float(temperature), 1e-3)
+            safe_mass = min(max(float(fallback_max_mass), 0.0), 1.0)
+            class_probs = torch.nn.functional.softmax(log_p / safe_temp, dim=0) * safe_mass
+        else:
+            # Exact log-probability of the all-blank (no-sign) alignment path: sum_t log P(blank | t)
+            log_p_blank = log_probs[:, 0, self.blank_id].sum().unsqueeze(0)
 
-        # Numerically stable Bayesian posterior across all 400 single-gloss hypotheses + all-blank hypothesis.
-        # Properly accounts for CTC Blank and all competing classes so blank-dominated inputs never inflate to 80-99%,
-        # while avoiding exp() underflow on long/noisy sequences.
-        all_probs = torch.nn.functional.softmax(torch.cat([log_p, log_p_blank], dim=0), dim=0)
+            # Numerically stable Bayesian posterior across all 400 single-gloss hypotheses + all-blank hypothesis.
+            # Properly accounts for CTC Blank and all competing classes so blank-dominated inputs never inflate to 80-99%,
+            # while avoiding exp() underflow on long/noisy sequences.
+            all_probs = torch.nn.functional.softmax(torch.cat([log_p, log_p_blank], dim=0), dim=0)
+            class_probs = all_probs[:num_classes]
 
         # Extract Top-K non-blank candidates
         actual_k = min(k, num_classes)
         topk_scores, topk_indices = torch.topk(log_p, actual_k)
-        topk_probs = all_probs[topk_indices].tolist()
+        topk_probs = class_probs[topk_indices].tolist()
         scores_list = topk_scores.tolist()
         indices_list = topk_indices.tolist()
 

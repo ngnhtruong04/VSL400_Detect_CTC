@@ -62,7 +62,7 @@ def test_decode_single_gloss_topk():
 
 
 def test_decode_single_gloss_topk_does_not_inflate_all_blank():
-    """All-blank logits must yield near-zero posterior confidence instead of inflated Top-5 softmax."""
+    """All-blank logits must yield near-zero raw posterior (<0.05), while conditional fallback stays bounded <=0.90."""
     decoder = CTCDecoder(label_map_path=settings.LABEL_MAP_PATH, blank_id=400)
 
     logits = torch.zeros(1, 20, 401)
@@ -75,4 +75,32 @@ def test_decode_single_gloss_topk_does_not_inflate_all_blank():
     assert top5[0]["diagnostic_confidence"] < 0.05, (
         f"Blank-dominated logits should not report inflated confidence, got {top5[0]['diagnostic_confidence']}"
     )
+
+    # Borderline all-blank logits with realistic negative background: conditional fallback avoids 0.x% collapse
+    # and remains bounded <= 0.90, while pure uniform noise stays genuinely low (< 0.05).
+    borderline = torch.full((1, 20, 401), -4.0)
+    borderline[:, :, 400] = 10.0
+    borderline[:, 8:12, 48] = 5.0
+    borderline[:, 8:12, 12] = 3.0
+
+    _, collapsed, _, blank_ratio = decoder.decode_greedy(borderline)
+    assert collapsed == [] and blank_ratio == 1.0
+    top5_raw = decoder.decode_single_gloss_topk(borderline, k=5, conditional_fallback=False)
+    assert top5_raw[0]["diagnostic_confidence"] < 0.05
+
+    top5_cond = decoder.decode_single_gloss_topk(borderline, k=5, conditional_fallback=True)
+    assert len(top5_cond) == 5
+    assert top5_cond[0]["label_id"] == 48
+    assert top5_cond[1]["label_id"] == 12
+    assert 0.50 <= top5_cond[0]["diagnostic_confidence"] <= 0.90, (
+        f"Expected bounded conditional confidence in [0.50, 0.90], got {top5_cond[0]['diagnostic_confidence']}"
+    )
+    assert top5_cond[0]["diagnostic_confidence"] > top5_cond[1]["diagnostic_confidence"]
+    assert sum(c["diagnostic_confidence"] for c in top5_cond) <= 0.9005
+
+    noise_logits = torch.zeros(1, 20, 401)
+    noise_logits[:, :, 400] = 10.0
+    top5_noise = decoder.decode_single_gloss_topk(noise_logits, k=5, conditional_fallback=True)
+    assert top5_noise[0]["diagnostic_confidence"] < 0.05
+
 

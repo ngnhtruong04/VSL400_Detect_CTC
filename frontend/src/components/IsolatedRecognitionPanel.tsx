@@ -1,5 +1,5 @@
 import React from 'react';
-import { Target, Play, Square, RotateCcw, Award, BarChart3, Clock, AlertCircle } from 'lucide-react';
+import { Target, Play, Square, RotateCcw, Award, BarChart3, Clock } from 'lucide-react';
 import { IsolatedPrediction, ModelDiagnostic, LandmarksDiagnostic } from '../types';
 
 interface IsolatedRecognitionPanelProps {
@@ -133,17 +133,9 @@ export const IsolatedRecognitionPanel: React.FC<IsolatedRecognitionPanelProps> =
 
         <div className="min-h-[50px] flex flex-col justify-center">
           {prediction && prediction.gloss ? (
-            <>
-              <div className="text-2xl sm:text-3xl font-black text-sky-950 tracking-wide uppercase">
-                {prediction.gloss}
-              </div>
-              {prediction.greedy_tokens.length === 0 && (
-                <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5 w-fit">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Không khớp rõ (CTC Blank 100%) — chỉ hiển thị gợi ý Top-1 gần nhất</span>
-                </div>
-              )}
-            </>
+            <div className="text-2xl sm:text-3xl font-black text-sky-950 tracking-wide uppercase">
+              {prediction.gloss}
+            </div>
           ) : isRecording ? (
             <div className="text-sm font-medium text-rose-600 animate-pulse">
               {(modelDiagnostic?.buffer_frames || 0) === 0

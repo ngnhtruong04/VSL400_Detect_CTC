@@ -88,7 +88,7 @@ export const RecognitionPanel: React.FC<RecognitionPanelProps> = ({
         <div className="min-h-[52px] p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-2">
           {liveGloss.length > 0 ? (
             liveGloss.map((gloss, idx) => {
-              const isStable = stableTokens.includes(gloss);
+              const isStable = idx < stableTokens.length && stableTokens[idx] === gloss;
               return (
                 <span
                   key={`${gloss}-${idx}`}
